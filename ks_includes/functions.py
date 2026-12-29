@@ -50,10 +50,18 @@ try:
         return state
 
     dpms_loaded = True
-except OSError as e:
-    logging.error(f"Couldn't load DPMS library: {e}")
 except Exception as e:
-    logging.error(f"An unexpected error occurred: {e}")
+    logging.error(f"Couldn't load DPMS library: {e}")
+
+    class DPMS_State:
+        Fail = -1
+        On = 0
+        Standby = 1
+        Suspend = 2
+        Off = 3
+
+    def get_DPMS_state(display_name_in_byte_string=b":0"):
+        return DPMS_State.Fail
 
 
 def get_software_version():

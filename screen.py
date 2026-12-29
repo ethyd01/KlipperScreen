@@ -123,6 +123,8 @@ class KlipperScreen(Gtk.ApplicationWindow):
             display.get_name().startswith("wayland") or display.get_primary_monitor() is None
         )
         logging.info(f"Wayland: {self.wayland} Display name: {display.get_name()}")
+        # xset / X11 DPMS tools only exist on Linux with X11 (not Windows/macOS/Wayland)
+        self.has_xset = (not self.wayland) and sys.platform.startswith("linux")
         self.width = self._config.get_main_config().getint("width", None)
         self.height = self._config.get_main_config().getint("height", None)
         if "XDG_CURRENT_DESKTOP" in os.environ:
@@ -637,7 +639,7 @@ class KlipperScreen(Gtk.ApplicationWindow):
         self.attach_panel(self._cur_panels[-1])
 
     def check_dpms_state(self):
-        if not self.use_dpms or self.wayland:
+        if not self.use_dpms or not self.has_xset:
             return False
         state = functions.get_DPMS_state()
         if state == functions.DPMS_State.Fail:
@@ -650,7 +652,7 @@ class KlipperScreen(Gtk.ApplicationWindow):
         return True
 
     def wake_screen(self):
-        if self.wayland:
+        if not self.has_xset:
             return
         # Wake the screen (it will go to standby as configured)
         if not self.use_dpms:
@@ -683,7 +685,7 @@ class KlipperScreen(Gtk.ApplicationWindow):
                 logging.debug("Idle inhibit released")
 
     def set_dpms(self, use_dpms):
-        if not use_dpms and not self.wayland:
+        if not use_dpms and self.has_xset:
             if self.check_dpms_timeout is not None:
                 GLib.source_remove(self.check_dpms_timeout)
             self.check_dpms_timeout = None
@@ -748,7 +750,7 @@ class KlipperScreen(Gtk.ApplicationWindow):
 
     def set_screenblanking_timeout(self, time):
         # disable screensaver we have our own
-        if not self.wayland:
+        if self.has_xset:
             cmd = ["xset", "-display", self.display_number, "s", "off"]
             subprocess.call(cmd)
             cmd = ["xset", "-display", self.display_number, "s", "noblank"]
@@ -761,7 +763,7 @@ class KlipperScreen(Gtk.ApplicationWindow):
             except Exception as exc:
                 logging.exception(exc)
         self.screensaver.reset_timeout()
-        if self.use_dpms and not self.wayland:
+        if self.use_dpms and self.has_xset:
             self.set_dpms_timeout()
         logging.debug(f"Blanking timeout: {time}")
 

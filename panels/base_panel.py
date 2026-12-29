@@ -26,6 +26,9 @@ except ImportError:
     logging.debug("psutil is not installed. Unable to do battery check.")
 
 
+# --- UI CHANGE (set to False to show the Power button on the home screen again)
+HIDE_HOME_POWER = True
+
 class BasePanel(ScreenPanel):
     def __init__(self, screen, title=None):
         super().__init__(screen, title)
@@ -395,6 +398,10 @@ class BasePanel(ScreenPanel):
         self.show_printer_select(len(self._config.get_printers()) > 1)
         for control in ("back", "home"):
             self.set_control_sensitive(len(self._screen._cur_panels) > 1, control=control)
+        # UI CHANGE: hide the Power button on the home screen only (the bell stays)
+        on_home = bool(self._screen._cur_panels) and self._screen._cur_panels[-1] == "main_menu"
+        if HIDE_HOME_POWER and on_home:
+            self.control["shutdown"].set_visible(False)
 
     def add_content(self, panel):
         self.update_action_bar()

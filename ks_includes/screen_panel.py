@@ -340,13 +340,20 @@ class ScreenPanel:
             label = Gtk.Label(f"{option['moonraker_host']}:{option['moonraker_port']}")
             box.add(label)
             row_box.add(box)
-        elif option["type"] == "menu":
+        elif option["type"] in ("menu", "panel"):
             icon = self._gtk.Image("load")
             icon.set_valign(Gtk.Align.CENTER)
             row_box.add(icon)
             open_menu = self._gtk.Button()
             open_menu.add(row_box)
-            open_menu.connect("clicked", self.load_menu, option["menu"], option["name"])
+            if option["type"] == "panel":
+                # UI CHANGE: row that opens another KlipperScreen panel (e.g. Network)
+                open_menu.connect(
+                    "clicked",
+                    lambda w, p=option["panel"], n=option["name"]: self._screen.show_panel(p, n),
+                )
+            else:
+                open_menu.connect("clicked", self.load_menu, option["menu"], option["name"])
             row_widget = open_menu
         elif option["type"] == "button":
             select = self._gtk.Button("load", style="color3")

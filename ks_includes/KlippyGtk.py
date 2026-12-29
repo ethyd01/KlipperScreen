@@ -3,6 +3,7 @@ import concurrent.futures
 import logging
 import os
 import pathlib
+import sys
 import threading
 from collections import OrderedDict
 from functools import lru_cache
@@ -374,17 +375,18 @@ class KlippyGtk:
         return CustomScrolledWindow(steppers, **kwargs)
 
     def set_cursor(self, show: bool, window: Gdk.Window):
+        on_x11 = not self.screen.wayland and sys.platform.startswith("linux")
         if show:
             window.set_cursor(
                 Gdk.Cursor.new_for_display(Gdk.Display.get_default(), Gdk.CursorType.ARROW)
             )
-            if not self.screen.wayland:
+            if on_x11:
                 os.system("xsetroot  -cursor_name  arrow")
         else:
             window.set_cursor(
                 Gdk.Cursor.new_for_display(Gdk.Display.get_default(), Gdk.CursorType.BLANK_CURSOR)
             )
-            if not self.screen.wayland:
+            if on_x11:
                 os.system(
                     "xsetroot  -cursor ks_includes/emptyCursor.xbm ks_includes/emptyCursor.xbm"
                 )

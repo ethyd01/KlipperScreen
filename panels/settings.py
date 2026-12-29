@@ -114,4 +114,13 @@ class Panel(ScreenPanel):
             {"name": _("Language"), "type": "menu", "menu": "lang"},
         )
 
+        # UI CHANGE: Network (moved here from the Bed menu), added to the Settings list
+        self.add_option(
+            "settings",
+            {},
+            "network",
+            {"name": _("Network"), "type": "panel", "panel": "network"},
+            row_offset=len(self.labels["settings"].get_children()),
+        )
+
         self.content.add(self.labels["settings_menu"])

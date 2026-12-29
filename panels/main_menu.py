@@ -1,4 +1,5 @@
 import logging
+import math
 
 import gi
 
@@ -10,6 +11,15 @@ from ks_includes.KlippyGtk import find_widget
 from ks_includes.widgets.heatergraph import HeaterGraph
 from ks_includes.widgets.keypad import Keypad
 from panels.menu import Panel as MenuPanel
+
+# --- UI CHANGES (set to False to bring the item back) ---------------------
+HIDE_CHAMBER = True  # hide the "Chamber" row in the temperature list
+HIDE_GRAPH = True  # hide the temperature graph box under the list
+HIDE_EXTRUDER = True  # hide the "Extruder" row in the temperature list
+HIDE_HEATER_BED = True  # hide the "Heater Bed" row in the temperature list
+HIDE_LEFT_PANEL = True  # no temperature side panel: icons use the full width, evenly spaced
+HOME_ROWS = (1, 3)  # icons per row on the home screen: 1 on top, then 3 (None = automatic grid)
+# --------------------------------------------------------------------------
 
 
 class Panel(MenuPanel):
@@ -32,17 +42,55 @@ class Panel(MenuPanel):
         stats = self._printer.get_printer_status_data()["printer"]
         if stats["temperature_devices"]["count"] > 0 or stats["extruders"]["count"] > 0:
             self._gtk.reset_temp_color()
-        if self._screen.vertical_mode:
-            self.main_menu.attach(self.create_left_panel(), 0, 0, 1, 3)
+        # The side panel is still built (other code expects it) but, when
+        # HIDE_LEFT_PANEL is on, it is not shown and the icons fill the screen.
+        left_panel = self.create_left_panel()
+        if HIDE_LEFT_PANEL:
+            self.labels["menu"] = self.arrangeMenuItems(items, 4, True)
+            self.menu_scroll.add(self.labels["menu"])
+            self.main_menu.attach(self.menu_scroll, 0, 0, 1, 1)
+        elif self._screen.vertical_mode:
+            self.main_menu.attach(left_panel, 0, 0, 1, 3)
             self.labels["menu"] = self.arrangeMenuItems(items, 3, True)
             self.menu_scroll.add(self.labels["menu"])
             self.main_menu.attach(self.menu_scroll, 0, 3, 1, 2)
         else:
-            self.main_menu.attach(self.create_left_panel(), 0, 0, 1, 1)
+            self.main_menu.attach(left_panel, 0, 0, 1, 1)
             self.labels["menu"] = self.arrangeMenuItems(items, 2, True)
             self.menu_scroll.add(self.labels["menu"])
             self.main_menu.attach(self.menu_scroll, 1, 0, 1, 1)
         self.content.add(self.main_menu)
+
+    def arrangeMenuItems(self, items, columns=None, expand_last=False):
+        # UI CHANGE: custom row layout for the home screen (see HOME_ROWS)
+        if not (HIDE_LEFT_PANEL and HOME_ROWS):
+            return super().arrangeMenuItems(items, columns, expand_last)
+        enabled = []
+        for item in items:
+            key = list(item)[0]
+            if not self.evaluate_enable(item[key]["enable"]):
+                continue
+            if item[key]["panel"] and self._is_shortcut_item(item[key]):
+                continue
+            enabled.append(self.labels[key])
+        if sum(HOME_ROWS) != len(enabled):
+            # item count changed (e.g. a hidden item became visible): automatic grid
+            return super().arrangeMenuItems(items, columns, expand_last)
+        self.autogrid.clear()
+        total_cols = 1
+        for n in HOME_ROWS:
+            total_cols = total_cols * n // math.gcd(total_cols, n)
+        grid = Gtk.Grid(row_homogeneous=True, column_homogeneous=True)
+        index = 0
+        for row, n in enumerate(HOME_ROWS):
+            span = total_cols // n
+            for col in range(n):
+                widget = enabled[index]
+                index += 1
+                if widget.get_parent() is not None:
+                    widget.get_parent().remove(widget)
+                grid.attach(widget, col * span, row, span, 1)
+        return grid
 
     def update_graph_visibility(self, force_hide=False):
         if self.left_panel is None:
@@ -60,7 +108,7 @@ class Panel(MenuPanel):
                 self.devices[device]["name"].get_style_context().add_class("graph_label")
             else:
                 self.devices[device]["name"].get_style_context().remove_class("graph_label")
-        if count > 0 and not force_hide:
+        if count > 0 and not force_hide and not HIDE_GRAPH:
             if self.labels["da"] not in self.left_panel:
                 self.left_panel.add(self.labels["da"])
             self.labels["da"].queue_draw()
@@ -91,6 +139,12 @@ class Panel(MenuPanel):
         if devname.startswith("_"):
             return False
         if devname.lower() in self.hidden_sensors:
+            return False
+        if HIDE_CHAMBER and devname.lower() == "chamber":
+            return False
+        if HIDE_EXTRUDER and device.startswith("extruder"):
+            return False
+        if HIDE_HEATER_BED and device == "heater_bed":
             return False
 
         temperature = self._printer.get_stat(device, "temperature")

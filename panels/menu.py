@@ -10,6 +10,10 @@ from ks_includes.screen_panel import ScreenPanel
 from ks_includes.widgets.autogrid import AutoGrid
 
 
+# UI CHANGE: make specific menu icons bigger (1.0 = normal size)
+ICON_SIZE_FACTOR = {"print3d": 5.5}
+
+
 class Panel(ScreenPanel):
     def __init__(self, screen, title, items=None):
         super().__init__(screen, title)
@@ -73,7 +77,10 @@ class Panel(ScreenPanel):
             ):
                 icon = "notification_important"
 
-            b = self._gtk.Button(icon, name, style or f"color{i % 4 + 1}", scale=scale)
+            item_scale = scale
+            if icon in ICON_SIZE_FACTOR:
+                item_scale = (scale or self._gtk.button_image_scale) * ICON_SIZE_FACTOR[icon]
+            b = self._gtk.Button(icon, name, style or f"color{i % 4 + 1}", scale=item_scale)
 
             if item["panel"]:
                 b.connect("clicked", self.menu_item_clicked, item)

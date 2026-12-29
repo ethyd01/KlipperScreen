@@ -295,7 +295,11 @@ def _build(
     screen.load_base_styles()
     screen.change_theme(theme)
 
-    panel = Panel(screen, panel_name.title())
+    if panel_name == "main_menu":
+        items = screen._config.get_menu_items("__main")
+        panel = Panel(screen, panel_name.title(), items)
+    else:
+        panel = Panel(screen, panel_name.title())
     host.add_content(panel)
 
     printer = screen.printer

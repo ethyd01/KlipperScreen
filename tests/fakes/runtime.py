@@ -14,6 +14,8 @@ import configparser
 import json
 import os
 
+from jinja2 import Environment
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # ---------------------------------------------------------------------------
@@ -77,6 +79,8 @@ class FakeConfig:
             if config_text is not None
             else build_config(width, height, font_size, theme)
         )
+        if config_text is None:
+            self._parser.read(os.path.join(_REPO_ROOT, "config", "main_menu.conf"))
         self.lang = lang
         self.errors = []
         self.printers = ["main"]
@@ -178,10 +182,34 @@ class FakeConfig:
         return names.get(lang, lang)
 
     def get_menu_name(self, menu="__main", subsection=""):
-        return False
+        name = f"menu {menu} {subsection}" if subsection else f"menu {menu}"
+        return False if name not in self._parser else self._parser[name].get("name")
 
     def get_menu_items(self, menu="__main", subsection=""):
-        return []
+        subsection = f"{subsection} " if subsection else ""
+        index = f"menu {menu} {subsection}"
+        items = [section[len(index):] for section in self._parser.sections()
+                 if section.startswith(index)]
+        menu_items = []
+        for item in items:
+            if len(item.split()) != 1:
+                continue
+            name = index + item
+            cfg = self._parser[name]
+            key = name[len(menu) + 6:]
+            menu_items.append({
+                key: {
+                    "name": cfg.get("name"),
+                    "icon": cfg.get("icon", None),
+                    "panel": cfg.get("panel", None),
+                    "method": cfg.get("method", None),
+                    "confirm": cfg.get("confirm", None),
+                    "enable": cfg.get("enable", "True"),
+                    "params": cfg.get("params", "{}"),
+                    "style": cfg.get("style", None),
+                }
+            })
+        return menu_items
 
     def get_preheat_options(self):
         # Mirrors KlipperScreenConfig._build_preheat_item exactly.
@@ -222,6 +250,7 @@ def build_printer(state="idle"):
         "extruder": {
             "max_temp": "260",
             "sensor_type": "PT1000",
+            "control": "pid",
             "acceleration": "3000",
             "max_accel": "3000",
             "max_velocity": "20",
@@ -230,8 +259,12 @@ def build_printer(state="idle"):
             "smooth_time": "1.0",
             "min_extrude_temp": "170",
         },
-        "heater_bed": {"max_temp": "120", "sensor_type": "PT1000"},
-        "heater_generic chamber": {"max_temp": "60", "sensor_type": "PT1000"},
+        "heater_bed": {"max_temp": "120", "sensor_type": "PT1000", "control": "pid"},
+        "heater_generic chamber": {
+            "max_temp": "60",
+            "sensor_type": "PT1000",
+            "control": "pid",
+        },
         "fan": {"max_power": "1.0", "off_below": "0.0"},
         "output_pin extruder_led": {"pin": "PC0"},
         "led extruder": {"pin": "PC1", "color_order": "RGBW"},
@@ -291,6 +324,11 @@ class FakePrinter:
         self.data = {k: dict(v) for k, v in (data or {}).items()}
         self.state = state
         self.extrudercount = 0
+        self.tempdevcount = 0
+        self.fancount = 0
+        self.ledcount = 0
+        self.output_pin_count = 0
+        self.pwm_tools_count = 0
         self.tools = []
         self.temp_devices = None
         self.active_spool = None
@@ -326,6 +364,11 @@ class FakePrinter:
         # Mirror Printer.reinit's tool/device enumeration.
         self.tools = []
         self.extrudercount = 0
+        self.tempdevcount = 0
+        self.fancount = 0
+        self.ledcount = 0
+        self.output_pin_count = 0
+        self.pwm_tools_count = 0
         for x in self.config.keys():
             section, _, name = x.partition(" ")
             if name.startswith("_"):
@@ -346,7 +389,41 @@ class FakePrinter:
                 self.data[x] = {"temperature": 0}
                 if section not in ("temperature_sensor", "z_thermal_adjust"):
                     self.data[x]["target"] = 0
+                self.tempdevcount += 1
+            elif section in ("fan", "controller_fan", "heater_fan", "fan_generic"):
+                self.fancount += 1
+            elif section == "output_pin":
+                self.output_pin_count += 1
+            elif section == "pwm_tool":
+                self.pwm_tools_count += 1
+            elif section in ("led", "neopixel", "dotstar", "pca9533", "pca9632"):
+                self.ledcount += 1
         self.tools = sorted(self.tools)
+
+    def get_printer_status_data(self):
+        """Mirror Printer.get_printer_status_data() for menu/Jinja evaluation."""
+        return {
+            "moonraker": {
+                "power_devices": {"count": len(self.get_power_devices())},
+                "cameras": {"count": len(self.cameras)},
+                "spoolman": self.spoolman,
+            },
+            "printer": {
+                "pause_resume": {"is_paused": self.state == "paused"},
+                "extruders": {"count": self.extrudercount},
+                "temperature_devices": {"count": self.tempdevcount},
+                "fans": {"count": self.fancount},
+                "output_pins": {"count": self.output_pin_count},
+                "pwm_tools": {"count": self.pwm_tools_count},
+                "gcode_macros": {
+                    "count": len(self.get_gcode_macros()),
+                    "list": self.get_gcode_macros(),
+                },
+                "leds": {"count": self.ledcount},
+                "config_sections": list(self.config.keys()),
+                "available_commands": self.available_commands,
+            },
+        }
 
     # --- device queries used by panels ---
     def get_temp_devices(self):
@@ -644,6 +721,8 @@ class FakeScreen:
         self._config = config or FakeConfig(
             width=width, height=height, font_size=font_size, theme=theme
         )
+        self.env = Environment(extensions=["jinja2.ext.i18n"], autoescape=True)
+        self.env.install_null_translations()
         self.printer = printer or FakePrinter(*build_printer())
         self.files = _FakeFiles()
         self.screensaver = _ResetTimeout()
