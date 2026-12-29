@@ -9,7 +9,6 @@ from gi.repository import Gtk
 from ks_includes.screen_panel import ScreenPanel
 from ks_includes.widgets.autogrid import AutoGrid
 
-
 # UI CHANGE: make specific menu icons bigger (1.0 = normal size)
 ICON_SIZE_FACTOR = {"print3d": 5.5}
 
