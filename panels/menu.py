@@ -11,6 +11,8 @@ from ks_includes.widgets.autogrid import AutoGrid
 
 # UI CHANGE: make specific menu icons bigger (1.0 = normal size)
 ICON_SIZE_FACTOR = {"print3d": 5.5}
+# An enlarged icon is never taller than this share of the screen height
+ICON_MAX_HEIGHT = 0.25
 
 
 class Panel(ScreenPanel):
@@ -79,6 +81,9 @@ class Panel(ScreenPanel):
             item_scale = scale
             if icon in ICON_SIZE_FACTOR:
                 item_scale = (scale or self._gtk.button_image_scale) * ICON_SIZE_FACTOR[icon]
+                item_scale = min(
+                    item_scale, self._gtk.height * ICON_MAX_HEIGHT / self._gtk.img_scale
+                )
             b = self._gtk.Button(icon, name, style or f"color{i % 4 + 1}", scale=item_scale)
 
             if item["panel"]:
